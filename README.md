@@ -95,6 +95,19 @@ Your library is in `~/Library/Application Support/Roost`. To back it up, quit Ro
 
 Pictures are cached in `~/Library/Caches/se.roost.Roost`, which is safe to delete.
 
+## Prefer the terminal?
+
+[**jimmystridh/bird**](https://github.com/jimmystridh/bird) is a fork of bird for the command line, and for scripts and coding agents. It adds a `bookmarks` command, updates search, mentions and threads for X's new web client, and can translate posts into English.
+
+```sh
+git clone https://github.com/jimmystridh/bird.git
+cd bird
+pnpm install && pnpm run binary   # needs pnpm and Bun
+./bird bookmarks -n 50 --json
+```
+
+It's a separate tool: Roost comes with its own copy of bird, so you don't need the fork to use the app.
+
 ## Under the hood
 
 Roost is written in Swift and AppKit, without any Swift packages. A small Node script runs bird and hands the bookmarks to the app.
@@ -103,7 +116,7 @@ Roost is written in Swift and AppKit, without any Swift packages. A small Node s
 | --- | --- |
 | `Sources/Roost` | The app |
 | `Sources/RoostCore` | Library, search, sync, project suggestions and grid layout, with no UI |
-| `bridge` | The Node script. `scripts/build.sh` bundles it with bird 0.8.0. To use another copy of bird, choose its folder in Settings. |
+| `bridge` | The Node script. `scripts/build.sh` bundles it with bird 0.8.0. Settings can point to another copy, as long as it's built from the 0.8 series. |
 | `demo` | The made-up bookmarks, and the script that draws their pictures |
 
 ```sh
@@ -114,6 +127,6 @@ scripts/screenshots.sh   # retake the pictures in this README (needs cwebp: brew
 
 Set `ROOST_HOME` to a folder to run Roost with a separate library.
 
-## Thanks
+## Thanks and license
 
-To Peter Steinberger for [bird](https://www.npmjs.com/package/@steipete/bird), which does the talking to X.
+Thanks to Peter Steinberger for the original [bird](https://www.npmjs.com/package/@steipete/bird), which does the talking to X. It's under the MIT license, and so is Roost: see [LICENSE](LICENSE).
