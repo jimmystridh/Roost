@@ -18,16 +18,26 @@ async function fail(code, message) {
 
 const birdModule = (name) => import(pathToFileURL(join(birdDir, 'dist', 'lib', name)).href);
 
-async function readCookies(resolveCredentials) {
-  const chromeProfile = process.env.ROOST_CHROME_PROFILE || undefined;
-  const chrome = await resolveCredentials({ allowFirefox: false, chromeProfile });
-  if (chrome.cookies.authToken && chrome.cookies.ct0) return chrome;
-  try {
-    const firefox = await resolveCredentials({ allowChrome: false });
-    return firefox.cookies.authToken && firefox.cookies.ct0 ? firefox : chrome;
-  } catch {
-    return chrome;
+const isComplete = ({ cookies }) => cookies.authToken && cookies.ct0;
+
+/** `cookieSource` is for bird 0.8, `allowChrome` and `allowFirefox` are for 0.1. */
+async function readLogin(resolveCredentials) {
+  const warnings = [];
+  for (const browser of ['chrome', 'firefox', 'safari']) {
+    try {
+      const login = await resolveCredentials({
+        cookieSource: browser,
+        allowChrome: browser === 'chrome',
+        allowFirefox: browser === 'firefox',
+        chromeProfile: process.env.ROOST_CHROME_PROFILE || undefined,
+      });
+      if (isComplete(login)) return { cookies: login.cookies, warnings };
+      warnings.push(...login.warnings);
+    } catch (error) {
+      warnings.push(error instanceof Error ? error.message : String(error));
+    }
   }
+  return { warnings };
 }
 
 if (!birdDir || !existsSync(join(birdDir, 'dist', 'lib', 'twitter-client-timelines.js'))) {
@@ -41,10 +51,11 @@ try {
     birdModule('twitter-client-timelines.js'),
   ]);
 
-  const { cookies, warnings } = await readCookies(resolveCredentials);
-  if (!cookies.authToken || !cookies.ct0) {
-    if (warnings.some((warning) => /EPERM|EACCES/.test(warning))) await fail('access-denied', warnings[0]);
-    await fail('no-login', warnings[0] ?? 'No X login found in Chrome or Firefox.');
+  const { cookies, warnings } = await readLogin(resolveCredentials);
+  if (!cookies) {
+    const denial = warnings.find((warning) => /EPERM|EACCES/.test(warning));
+    if (denial) await fail('access-denied', denial);
+    await fail('no-login', warnings[0] ?? 'No X login found in Chrome, Firefox or Safari.');
   }
 
   await emit({ type: 'login-ready' });

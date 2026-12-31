@@ -185,9 +185,11 @@ final class Workspace {
 
     // MARK: Sync
 
-    private var birdDirectory: URL {
-        let stored = UserDefaults.standard.string(forKey: Preferences.birdKey) ?? Preferences.defaultBird
-        return URL(filePath: (stored as NSString).expandingTildeInPath)
+    private func birdDirectory(besides script: URL) -> URL {
+        guard let chosen = UserDefaults.standard.string(forKey: Preferences.birdKey), !chosen.isEmpty else {
+            return script.deletingLastPathComponent().appending(path: "node_modules/@steipete/bird")
+        }
+        return URL(filePath: (chosen as NSString).expandingTildeInPath)
     }
 
     func stopSync() { syncTask?.cancel() }
@@ -199,7 +201,7 @@ final class Workspace {
             return
         }
         let profile = UserDefaults.standard.string(forKey: Preferences.profileKey).flatMap { $0.isEmpty ? nil : $0 }
-        let source = BirdSource(birdDirectory: birdDirectory, bridgeScript: script, cacheDirectory: dataDirectory, chromeProfile: profile)
+        let source = BirdSource(birdDirectory: birdDirectory(besides: script), bridgeScript: script, cacheDirectory: dataDirectory, chromeProfile: profile)
         sync = SyncState(isRunning: true)
         syncTask = Task {
             do {

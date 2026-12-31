@@ -3,7 +3,6 @@ import AppKit
 final class Preferences: NSWindowController {
     static let birdKey = "birdDirectory"
     static let profileKey = "chromeProfile"
-    static let defaultBird = "~/code/3rd/bird"
 
     private let birdField = NSTextField()
     private let profileField = NSTextField()
@@ -12,8 +11,7 @@ final class Preferences: NSWindowController {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 170), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Settings"
         super.init(window: window)
-        birdField.placeholderString = Self.defaultBird
-        birdField.bind(.value, to: NSUserDefaultsController.shared, withKeyPath: "values.\(Self.birdKey)", options: [.continuouslyUpdatesValue: true, .nullPlaceholder: Self.defaultBird])
+        birdField.bind(.value, to: NSUserDefaultsController.shared, withKeyPath: "values.\(Self.birdKey)", options: [.continuouslyUpdatesValue: true, .nullPlaceholder: "Built in"])
         profileField.bind(.value, to: NSUserDefaultsController.shared, withKeyPath: "values.\(Self.profileKey)", options: [.continuouslyUpdatesValue: true, .nullPlaceholder: "Default"])
         birdField.widthAnchor.constraint(equalToConstant: 250).isActive = true
         let choose = CallbackButton(symbol: "folder", title: "Choose…") { [weak self] _ in self?.chooseBird() }
