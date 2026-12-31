@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import RoostCore
 
-private func temporaryDirectory() -> URL {
+func temporaryDirectory() -> URL {
     FileManager.default.temporaryDirectory.appending(path: "roost-\(UUID().uuidString)")
 }
 
@@ -180,52 +180,6 @@ struct SyncTests {
             try await Syncer.sync(library, from: FakeSource(newestFirst: ["5", "4", "3", "2", "1"], failsAtCursor: "2")) { _ in }
         }
         #expect(library.bookmarks.map(\.id) == ["1"])
-    }
-}
-
-struct BridgeTests {
-    private let blockForever = "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);"
-    private let loginReady = #"require('fs').writeSync(1, '{"type":"login-ready"}\n');"#
-    private let lastPage = #"require('fs').writeSync(1, '{"type":"page","bookmarks":[],"nextCursor":null}\n');"#
-
-    private func run(_ script: String, loginLimit: Duration = .seconds(20), pageLimit: Duration = .seconds(20)) async throws -> Int {
-        let directory = temporaryDirectory()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let bridge = directory.appending(path: "bridge.cjs")
-        try script.write(to: bridge, atomically: true, encoding: .utf8)
-        var source = BirdSource(birdDirectory: directory, bridgeScript: bridge, cacheDirectory: directory, chromeProfile: nil)
-        source.loginLimit = loginLimit
-        source.pageLimit = pageLimit
-        var pages = 0
-        for try await _ in source.pages(from: nil) { pages += 1 }
-        return pages
-    }
-
-    @Test func reportsWhenTheLoginIsNeverRead() async {
-        await #expect(throws: SyncProblem.loginStalled) { try await run(blockForever, loginLimit: .seconds(1)) }
-    }
-
-    @Test func reportsWhenXStopsResponding() async {
-        await #expect(throws: SyncProblem.fetchStalled) { try await run(loginReady + blockForever, pageLimit: .seconds(1)) }
-    }
-
-    @Test func readsPagesAfterTheLogin() async throws {
-        #expect(try await run(loginReady + lastPage) == 1)
-    }
-
-    @Test func cancellingStopsABlockedBridge() async throws {
-        let marker = temporaryDirectory()
-        let script = "require('fs').writeFileSync('\(marker.path)', String(process.pid));" + blockForever
-        let sync = Task { try await run(script) }
-        var pid: pid_t?
-        for _ in 0..<200 where pid == nil {
-            try await Task.sleep(for: .milliseconds(50))
-            pid = (try? String(contentsOf: marker, encoding: .utf8)).flatMap(pid_t.init)
-        }
-        let bridge = try #require(pid)
-        sync.cancel()
-        for _ in 0..<100 where kill(bridge, 0) == 0 { try await Task.sleep(for: .milliseconds(50)) }
-        #expect(kill(bridge, 0) == -1)
     }
 }
 

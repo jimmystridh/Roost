@@ -11,11 +11,10 @@ if [[ $configuration == debug ]]; then
   app=build/Roost-debug.app
   identifier+=.debug
 fi
-[[ bridge/node_modules/.package-lock.json -nt bridge/package-lock.json ]] || npm ci --prefix bridge --ignore-scripts --no-audit --no-fund --loglevel=error
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/bridge"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp ".build/$configuration/Roost" "$app/Contents/MacOS/Roost"
-cp -R bridge/bridge.mjs bridge/normalize.mjs bridge/node_modules "$app/Contents/Resources/bridge/"
+cp LICENSE NOTICE.md "$app/Contents/Resources/"
 [[ -f Resources/AppIcon.icns ]] && cp Resources/AppIcon.icns "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

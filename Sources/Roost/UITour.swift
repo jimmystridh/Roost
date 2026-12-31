@@ -2,7 +2,7 @@
 import AppKit
 
 /// Drives the app with synthetic input and saves screenshots, for checking the UI without touching the real keyboard.
-/// ROOST_TOUR is a space-separated list: `front wait:2 key:j text:abc shot:/path.png sync quit`.
+/// ROOST_TOUR is a space-separated list: `front wait:2 key:j text:abc shot:/path.png sync settings:/path.png quit`.
 @MainActor
 enum UITour {
     private static let codes: [String: UInt16] = ["left": 123, "right": 124, "down": 125, "up": 126, "escape": 53, "return": 36]
@@ -17,7 +17,11 @@ enum UITour {
                 case "wait": try? await Task.sleep(for: .seconds(Double(value) ?? 1))
                 case "key": press(value)
                 case "text": value.forEach { press(String($0)) }
-                case "shot": shoot(controller, to: value)
+                case "shot": shoot(controller.window, to: value)
+                case "settings":
+                    NSApp.sendAction(Selector(("showPreferences")), to: nil, from: nil)
+                    try? await Task.sleep(for: .seconds(0.5))
+                    shoot(NSApp.windows.first { $0.windowController is Preferences }, to: value)
                 case "size":
                     let size = value.split(separator: "x").compactMap { Double($0) }
                     controller.window?.setContentSize(NSSize(width: size[0], height: size[1]))
@@ -84,8 +88,8 @@ enum UITour {
         return unsafeBitCast(symbol, to: Capture.self)(.null, CGWindowListOption.optionIncludingWindow.rawValue, CGWindowID(window.windowNumber), options.rawValue)?.takeRetainedValue()
     }
 
-    private static func shoot(_ controller: MainWindowController, to path: String) {
-        guard let window = controller.window else { return }
+    private static func shoot(_ window: NSWindow?, to path: String) {
+        guard let window else { return }
         let scale = window.backingScaleFactor
         let palettes = NSApp.windows.filter { $0 is Palette && $0.isVisible }
         guard let canvas = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(window.frame.width * scale), pixelsHigh: Int(window.frame.height * scale), bitsPerSample: 8,

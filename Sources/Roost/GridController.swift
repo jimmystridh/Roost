@@ -390,7 +390,7 @@ final class EmptyView: NSStackView {
     private static func content(_ workspace: Workspace) -> (symbol: String, title: String, message: String, button: (String, () -> Void)?) {
         if workspace.library.bookmarks.isEmpty {
             if workspace.sync.isRunning { return ("bird", "Fetching your bookmarks…", "The newest ones appear first.", nil) }
-            let message = workspace.sync.problem ?? "Roost uses bird and the X login in your browser. Everything you organize stays on this Mac."
+            let message = workspace.sync.problem ?? "Roost uses the X login in your browser. Everything you organize stays on this Mac."
             return ("bird", "Bring in your bookmarks", message, ("Import from X", workspace.startSync))
         }
         if workspace.isFiltering {

@@ -22,7 +22,7 @@ cd Roost
 scripts/demo.sh
 ```
 
-This builds Roost and opens it with the bookmarks you see here, in a library of its own. You need macOS 15 or later, Xcode 16 or later, and Node 22 or later.
+This builds Roost and opens it with the bookmarks you see here, in a library of its own. You need macOS 15 or later and Xcode 16 or later.
 
 ## Clear the backlog
 
@@ -57,7 +57,7 @@ open /Applications/Roost.app
 **Before you do:**
 
 - Full Disk Access is a broad permission. Roost uses it only to find your X login, but the code is here if you want to check.
-- Roost isn't made by or connected to X. It fetches bookmarks the way the website does, through [bird](https://www.npmjs.com/package/@steipete/bird), and not through X's official API. X can change that at any time and may not approve of it.
+- Roost isn't made by or connected to X. It fetches bookmarks the way the website does, and not through X's official API. X can change that at any time and may not approve of it.
 - The app is signed locally, so macOS may ask for the permission again after you rebuild it.
 
 <details>
@@ -67,9 +67,10 @@ open /Applications/Roost.app
 | --- | --- |
 | macOS is keeping Roost from reading your login | Allow Full Disk Access as above. If Roost is already listed, remove it, add it again and reopen Roost. |
 | macOS didn't answer | Answer any open permission prompt. If there isn't one, restart your Mac. |
-| Couldn't read your X login | Sign in to x.com in your browser. If you use another Chrome profile, enter its folder name in Settings, such as `Profile 1`. |
+| No X login found | Sign in to x.com in your browser. If you use another Chrome profile, enter its folder name in Settings, such as `Profile 1`. |
 | X is rate-limiting requests | Wait about 15 minutes and sync again. |
-| Node.js wasn't found | Roost looks for Node from Homebrew, the nodejs.org installer, fnm and Volta. `brew install node` works. |
+| Chrome's X login is locked | Sync again and choose Always Allow when macOS asks about "Chrome Safe Storage". That key unlocks Chrome's cookies. |
+| X has changed how bookmarks are fetched | Roost needs an update. Your library still works. |
 
 </details>
 
@@ -97,7 +98,7 @@ Pictures are cached in `~/Library/Caches/se.roost.Roost`, which is safe to delet
 
 ## Prefer the terminal?
 
-[**jimmystridh/bird**](https://github.com/jimmystridh/bird) is a fork of bird for the command line, and for scripts and coding agents. It adds a `bookmarks` command, updates search, mentions and threads for X's new web client, and can translate posts into English.
+[**jimmystridh/bird**](https://github.com/jimmystridh/bird) is a fork of [bird](https://www.npmjs.com/package/@steipete/bird) for the command line, and for scripts and coding agents. It adds a `bookmarks` command, updates search, mentions and threads for X's new web client, and can translate posts into English.
 
 ```sh
 git clone https://github.com/jimmystridh/bird.git
@@ -106,17 +107,16 @@ pnpm install && pnpm run binary   # needs pnpm and Bun
 ./bird bookmarks -n 50 --json
 ```
 
-It's a separate tool: Roost comes with its own copy of bird, so you don't need the fork to use the app.
+It's a separate tool, and you don't need it to use Roost.
 
 ## Under the hood
 
-Roost is written in Swift and AppKit, without any Swift packages. A small Node script runs bird and hands the bookmarks to the app.
+Roost is written in Swift and AppKit, with nothing else to install or bundle.
 
 | Folder | What's in it |
 | --- | --- |
 | `Sources/Roost` | The app |
-| `Sources/RoostCore` | Library, search, sync, project suggestions and grid layout, with no UI |
-| `bridge` | The Node script. `scripts/build.sh` bundles it with bird 0.8.0. Settings can point to another copy, as long as it's built from the 0.8 series. |
+| `Sources/RoostCore` | Library, search, project suggestions and grid layout, with no UI. `XLogin.swift` finds your X login, `XClient.swift` fetches bookmarks with it. |
 | `demo` | The made-up bookmarks, and the script that draws their pictures |
 
 ```sh
@@ -129,4 +129,4 @@ Set `ROOST_HOME` to a folder to run Roost with a separate library.
 
 ## Thanks and license
 
-Thanks to Peter Steinberger for the original [bird](https://www.npmjs.com/package/@steipete/bird), which does the talking to X. It's under the MIT license, and so is Roost: see [LICENSE](LICENSE).
+How Roost talks to X comes from [bird](https://www.npmjs.com/package/@steipete/bird) by Peter Steinberger. Thank you! bird is under the MIT license ([NOTICE](NOTICE.md)), and so is Roost ([LICENSE](LICENSE)).

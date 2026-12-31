@@ -50,6 +50,9 @@ final class Workspace {
     private(set) var sync = SyncState() { didSet { post(Self.syncChanged) } }
     private var seed: UInt64 = 0
     private var syncTask: Task<Void, Never>?
+    private lazy var source = XSource(dataDirectory: dataDirectory) {
+        UserDefaults.standard.string(forKey: Preferences.profileKey).flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     init(library: Library, dataDirectory: URL) {
         self.library = library
@@ -185,23 +188,10 @@ final class Workspace {
 
     // MARK: Sync
 
-    private func birdDirectory(besides script: URL) -> URL {
-        guard let chosen = UserDefaults.standard.string(forKey: Preferences.birdKey), !chosen.isEmpty else {
-            return script.deletingLastPathComponent().appending(path: "node_modules/@steipete/bird")
-        }
-        return URL(filePath: (chosen as NSString).expandingTildeInPath)
-    }
-
     func stopSync() { syncTask?.cancel() }
 
     func startSync() {
         guard !sync.isRunning else { return }
-        guard let script = Bundle.main.url(forResource: "bridge", withExtension: "mjs", subdirectory: "bridge") else {
-            sync.problem = "The app bundle is incomplete. Rebuild it with scripts/build.sh."
-            return
-        }
-        let profile = UserDefaults.standard.string(forKey: Preferences.profileKey).flatMap { $0.isEmpty ? nil : $0 }
-        let source = BirdSource(birdDirectory: birdDirectory(besides: script), bridgeScript: script, cacheDirectory: dataDirectory, chromeProfile: profile)
         sync = SyncState(isRunning: true)
         syncTask = Task {
             do {
