@@ -2,7 +2,7 @@
 import AppKit
 
 /// Drives the app with synthetic input and saves screenshots, for checking the UI without touching the real keyboard.
-/// ROOST_TOUR is a space-separated list: `wait:2 key:j text:abc shot:/path.png sync quit`.
+/// ROOST_TOUR is a space-separated list: `front wait:2 key:j text:abc shot:/path.png sync quit`.
 @MainActor
 enum UITour {
     private static let codes: [String: UInt16] = ["left": 123, "right": 124, "down": 125, "up": 126, "escape": 53, "return": 36]
@@ -21,6 +21,7 @@ enum UITour {
                 case "size":
                     let size = value.split(separator: "x").compactMap { Double($0) }
                     controller.window?.setContentSize(NSSize(width: size[0], height: size[1]))
+                case "front": NSApp.activate(ignoringOtherApps: true)
                 case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
                 case "light": NSApp.appearance = NSAppearance(named: .aqua)
                 case "sync":
@@ -74,13 +75,29 @@ enum UITour {
         NSApp.sendEvent(event)
     }
 
+    /// The SDK hides this function, but it is the one capture call that needs no Screen Recording permission for the app's own windows.
+    private static func capture(_ window: NSWindow) -> CGImage? {
+        typealias Capture = @convention(c) (CGRect, CGWindowListOption.RawValue, CGWindowID, CGWindowImageOption.RawValue) -> Unmanaged<CGImage>?
+        let allLoadedImages = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let symbol = dlsym(allLoadedImages, "CGWindowListCreateImage") else { return nil }
+        let options: CGWindowImageOption = [.boundsIgnoreFraming, .bestResolution]
+        return unsafeBitCast(symbol, to: Capture.self)(.null, CGWindowListOption.optionIncludingWindow.rawValue, CGWindowID(window.windowNumber), options.rawValue)?.takeRetainedValue()
+    }
+
     private static func shoot(_ controller: MainWindowController, to path: String) {
         guard let window = controller.window else { return }
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/sbin/screencapture")
-        process.arguments = ["-x", "-o", "-l", String(window.windowNumber), path]
-        try? process.run()
-        process.waitUntilExit()
+        let scale = window.backingScaleFactor
+        let palettes = NSApp.windows.filter { $0 is Palette && $0.isVisible }
+        guard let canvas = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(window.frame.width * scale), pixelsHigh: Int(window.frame.height * scale), bitsPerSample: 8,
+                                            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: canvas)?.cgContext else { return }
+        for layer in [window] + palettes {
+            guard let image = capture(layer) else { return log("could not capture \(path)") }
+            let offset = CGPoint(x: (layer.frame.minX - window.frame.minX) * scale, y: (layer.frame.minY - window.frame.minY) * scale)
+            if layer !== window { context.setShadow(offset: CGSize(width: 0, height: -12 * scale), blur: 34 * scale, color: NSColor.black.withAlphaComponent(0.4).cgColor) }
+            context.draw(image, in: CGRect(origin: offset, size: CGSize(width: image.width, height: image.height)))
+        }
+        try? canvas.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
     }
 }
 #endif
