@@ -183,6 +183,52 @@ struct SyncTests {
     }
 }
 
+@MainActor
+struct GapTests {
+    private let everything = FakeSource(newestFirst: ["9", "8", "7", "6", "5", "4", "3", "2", "1"], pageSize: 4)
+
+    private func libraryFromEarlierVersion(_ ids: [String]) throws -> URL {
+        let directory = temporaryDirectory()
+        let library = try Library(directory: directory)
+        try library.append(ids.map { mark($0) }, cursor: nil)
+        library.curate(["5"]) { $0.note = "keep me" }
+        try Database(url: directory.appending(path: "library.sqlite")).run("DELETE FROM meta WHERE key = 'hasRestrictedPosts'")
+        return directory
+    }
+
+    @Test func skippedBookmarksGetTheirPlaceBack() async throws {
+        let directory = try libraryFromEarlierVersion(["8", "removed on X", "5", "4", "2"])
+        let library = try Library(directory: directory)
+        #expect(try await Syncer.sync(library, from: everything) { _ in } == 5)
+        #expect(library.bookmarks.map(\.id) == ["9", "8", "7", "6", "removed on X", "5", "4", "3", "2", "1"])
+        #expect(library.curation("5").note == "keep me")
+        #expect(!library.mayHaveGaps)
+
+        let reopened = try Library(directory: directory)
+        #expect(reopened.bookmarks.map(\.id) == library.bookmarks.map(\.id))
+        #expect(reopened.curation("5").note == "keep me")
+        try reopened.prepend([mark("10")])
+        #expect(try Library(directory: directory).bookmarks.first?.id == "10")
+    }
+
+    @Test func anInterruptedCheckChangesNothingAndRunsAgain() async throws {
+        let library = try Library(directory: libraryFromEarlierVersion(["9", "8", "5", "2"]))
+        var interrupted = everything
+        interrupted.failsAtCursor = "8"
+        await #expect(throws: SyncProblem.rateLimited) { try await Syncer.sync(library, from: interrupted) { _ in } }
+        #expect(library.bookmarks.map(\.id) == ["9", "8", "5", "2"])
+        #expect(library.mayHaveGaps)
+        #expect(try await Syncer.sync(library, from: everything) { _ in } > 0)
+        #expect(library.bookmarks.count == 9)
+    }
+
+    @Test func newLibrariesNeedNoCheck() async throws {
+        let library = try Library(directory: temporaryDirectory())
+        _ = try await Syncer.sync(library, from: everything) { _ in }
+        #expect(!library.mayHaveGaps)
+    }
+}
+
 struct MasonryTests {
     @Test func fillsShortestColumnAndNavigatesSpatially() {
         let layout = Masonry(heights: [100, 50, 50, 80], width: 220, columns: 2, spacing: 10, inset: 5)

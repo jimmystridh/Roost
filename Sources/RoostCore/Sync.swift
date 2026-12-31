@@ -37,7 +37,11 @@ public enum Syncer {
     @MainActor
     public static func sync(_ library: Library, from source: BookmarkSource, progress: @MainActor (Int) -> Void) async throws -> Int {
         let startCount = library.bookmarks.count
-        if !library.bookmarks.isEmpty { try await fetchNew(library, from: source) }
+        if library.mayHaveGaps {
+            try await fillGaps(library, from: source)
+        } else if !library.bookmarks.isEmpty {
+            try await fetchNew(library, from: source)
+        }
         if !library.isBackfillComplete {
             for try await page in source.pages(from: library.backfillCursor) {
                 try library.append(page.bookmarks, cursor: page.nextCursor)
@@ -47,6 +51,15 @@ public enum Syncer {
         try Task.checkCancellation()
         library.lastSync = Date()
         return library.bookmarks.count - startCount
+    }
+
+    /// Reads everything on X once, which finds new bookmarks as well.
+    @MainActor
+    private static func fillGaps(_ library: Library, from source: BookmarkSource) async throws {
+        var history: [Bookmark] = []
+        for try await page in source.pages(from: nil) { history += page.bookmarks }
+        try Task.checkCancellation()
+        try library.fillGaps(from: history)
     }
 
     /// Stored in one go, so an interrupted run leaves no gap between new and known bookmarks.

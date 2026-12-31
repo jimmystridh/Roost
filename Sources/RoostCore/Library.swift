@@ -184,10 +184,45 @@ public final class Library {
     public func append(_ older: [Bookmark], cursor: String?) throws {
         let fresh = unique(older)
         let first = bookmarks.isEmpty ? 0 : bottomPosition - 1
-        try insert(fresh, meta: ["backfillCursor": cursor ?? "", "backfillDone": cursor == nil ? "1" : "0"]) { first - Int64($0) }
+        var meta = ["backfillCursor": cursor ?? "", "backfillDone": cursor == nil ? "1" : "0"]
+        if bookmarks.isEmpty { meta[Self.hasRestrictedPosts] = "1" }
+        try insert(fresh, meta: meta) { first - Int64($0) }
         if !fresh.isEmpty { bottomPosition = first - Int64(fresh.count - 1) }
         bookmarks.append(contentsOf: fresh)
         if !fresh.isEmpty { announce() }
+    }
+
+    /// Adds what is missing from `history`, all bookmarks on X ordered newest first, in the place it has there.
+    public func fillGaps(from history: [Bookmark]) throws {
+        var missing: [String?: [Bookmark]] = [:]
+        var lastKnown: String?
+        for bookmark in history {
+            if contains(bookmark.id) { lastKnown = bookmark.id } else { missing[lastKnown, default: []].append(bookmark) }
+        }
+        let added = Set(unique(history).map(\.id))
+        var placed = Set<String>()
+        let complete = (missing[nil, default: []] + bookmarks.flatMap { [$0] + missing[$0.id, default: []] }).filter { placed.insert($0.id).inserted }
+        let encoder = JSONEncoder()
+        try database.transaction {
+            for (index, bookmark) in complete.enumerated() {
+                let position = Int64(complete.count - index)
+                if added.contains(bookmark.id) {
+                    try insertRow(bookmark, at: position, encoder)
+                } else {
+                    try database.run("UPDATE bookmarks SET position = ? WHERE id = ?", .int(position), .text(bookmark.id))
+                }
+            }
+            try writeMeta(Self.hasRestrictedPosts, "1")
+        }
+        bookmarks = complete
+        byID = Dictionary(uniqueKeysWithValues: complete.map { ($0.id, $0) })
+        topPosition = Int64(complete.count)
+        bottomPosition = complete.isEmpty ? 0 : 1
+        if !added.isEmpty { announce() }
+    }
+
+    private func insertRow(_ bookmark: Bookmark, at position: Int64, _ encoder: JSONEncoder) throws {
+        try database.run("INSERT INTO bookmarks VALUES (?, ?, ?)", .text(bookmark.id), .int(position), .blob(try encoder.encode(bookmark)))
     }
 
     private func unique(_ incoming: [Bookmark]) -> [Bookmark] {
@@ -198,16 +233,17 @@ public final class Library {
     private func insert(_ fresh: [Bookmark], meta: [String: String], position: (Int) -> Int64) throws {
         let encoder = JSONEncoder()
         try database.transaction {
-            for (index, bookmark) in fresh.enumerated() {
-                try database.run("INSERT INTO bookmarks VALUES (?, ?, ?)", .text(bookmark.id),
-                                 .int(position(index)), .blob(try encoder.encode(bookmark)))
-            }
+            for (index, bookmark) in fresh.enumerated() { try insertRow(bookmark, at: position(index), encoder) }
             for (key, value) in meta { try writeMeta(key, value) }
         }
         fresh.forEach { byID[$0.id] = $0 }
     }
 
     // MARK: Meta
+
+    /// Imports used to skip posts with restrictions, such as limited replies. Set once a library was imported or checked without skipping any.
+    private static let hasRestrictedPosts = "hasRestrictedPosts"
+    public var mayHaveGaps: Bool { isBackfillComplete && !bookmarks.isEmpty && meta(Self.hasRestrictedPosts) != "1" }
 
     public var isBackfillComplete: Bool { meta("backfillDone") == "1" }
     public var backfillCursor: String? { meta("backfillCursor").flatMap { $0.isEmpty ? nil : $0 } }
