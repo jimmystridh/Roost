@@ -229,6 +229,26 @@ struct GapTests {
     }
 }
 
+struct DockingTests {
+    private let screen = CGRect(x: 0, y: 0, width: 1800, height: 1129)
+    private let panel = CGSize(width: 500, height: 88)
+
+    private func origin(below window: CGRect) -> CGPoint {
+        Docking.origin(of: panel, below: window, sidebar: 200, gap: 8, within: screen)
+    }
+
+    @Test func sitsBelowTheListOfAWindowMeasuredFromTheTop() {
+        let window = Docking.flipped(CGRect(x: 100, y: 117, width: 800, height: 900), primaryScreenHeight: 1169)
+        #expect(window == CGRect(x: 100, y: 152, width: 800, height: 900))
+        #expect(origin(below: window) == CGPoint(x: 350, y: 56))
+    }
+
+    @Test func staysOnScreenWhenThereIsNoRoom() {
+        #expect(origin(below: CGRect(x: 1500, y: 20, width: 800, height: 900)) == CGPoint(x: 1300, y: 0))
+        #expect(origin(below: CGRect(x: -700, y: 300, width: 800, height: 700)) == CGPoint(x: 0, y: 204))
+    }
+}
+
 struct MasonryTests {
     @Test func fillsShortestColumnAndNavigatesSpatially() {
         let layout = Masonry(heights: [100, 50, 50, 80], width: 220, columns: 2, spacing: 10, inset: 5)

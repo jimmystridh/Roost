@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.showWindow(nil)
             controller.focusGrid()
             NSApp.activate()
-            syncIfStale()
+            if AccessGuide.takeSyncRequest() { controller.workspace.startSync() } else { syncIfStale() }
             #if DEBUG
             UITour.startIfRequested(controller)
             #endif

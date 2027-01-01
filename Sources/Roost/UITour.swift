@@ -2,7 +2,7 @@
 import AppKit
 
 /// Drives the app with synthetic input and saves screenshots, for checking the UI without touching the real keyboard.
-/// ROOST_TOUR is a space-separated list: `front wait:2 key:j text:abc shot:/path.png sync settings:/path.png quit`.
+/// ROOST_TOUR is a space-separated list: `front wait:2 key:j text:abc shot:/path.png sync settings:/path.png guide:/path.png dropped:/path.png quit`.
 @MainActor
 enum UITour {
     private static let codes: [String: UInt16] = ["left": 123, "right": 124, "down": 125, "up": 126, "escape": 53, "return": 36]
@@ -18,6 +18,17 @@ enum UITour {
                 case "key": press(value)
                 case "text": value.forEach { press(String($0)) }
                 case "shot": shoot(controller.window, to: value)
+                case "guide":
+                    if let sheet = controller.window?.attachedSheet { controller.window?.endSheet(sheet) }
+                    AccessGuide.present()
+                    try? await Task.sleep(for: .seconds(4))
+                    let guide = NSApp.windows.first { $0 is AccessGuide && $0.isVisible }
+                    log("guide visible: \(guide?.isVisible ?? false), frame: \(guide?.frame ?? .zero)")
+                    shoot(guide, to: value)
+                case "dropped":
+                    AccessGuide.previewReopening()
+                    try? await Task.sleep(for: .seconds(0.5))
+                    shoot(NSApp.windows.first { $0 is AccessGuide && $0.isVisible }, to: value)
                 case "settings":
                     NSApp.sendAction(Selector(("showPreferences")), to: nil, from: nil)
                     try? await Task.sleep(for: .seconds(0.5))

@@ -183,11 +183,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         let alert = NSAlert()
         alert.messageText = "Roost needs access to sync"
         alert.informativeText = reason + " Your library works without it."
-        alert.addButton(withTitle: "Open Privacy Settings")
+        alert.addButton(withTitle: "Show Me How")
         alert.addButton(withTitle: "Not Now")
         alert.beginSheetModal(for: window) { response in
             guard response == .alertFirstButtonReturn else { return }
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
+            AccessGuide.present()
         }
     }
 
