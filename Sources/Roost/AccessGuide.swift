@@ -26,6 +26,7 @@ final class AccessGuide: NSPanel {
         current = guide
         UserDefaults.standard.set(true, forKey: syncAfterReopeningKey)
         Task {
+            await quitSettings()
             await forgetPermissionOfEarlierBuild()
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
             guide.start()
@@ -71,6 +72,7 @@ final class AccessGuide: NSPanel {
         row.spacing = 12
         content.pin(row, insets: NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 16))
 
+        tile.onDragChange = { [weak self] in self?.ignoresMouseEvents = $0 }
         tile.onDrop = { [weak self] point in
             guard let self, let settings = settingsFrame(), settings.contains(point) else { return }
             show(.reopen(isConfirmed: false))
@@ -168,6 +170,18 @@ final class AccessGuide: NSPanel {
         return frames.max { $0.area < $1.area }.map { Docking.flipped($0, primaryScreenHeight: primary.frame.height) }
     }
 
+    /// The privacy list stops accepting drops for good if its file picker ever fails to open, so the guide starts with a fresh one.
+    private static func quitSettings() async {
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: settingsID)
+        func waitForExit() async {
+            for _ in 0..<30 where running.contains(where: { !$0.isTerminated }) { try? await Task.sleep(for: .milliseconds(100)) }
+        }
+        running.forEach { $0.terminate() }
+        await waitForExit()
+        running.filter { !$0.isTerminated }.forEach { $0.forceTerminate() }
+        await waitForExit()
+    }
+
     // MARK: Permission
 
     /// macOS ties the permission to one build. An entry left by another build looks switched on but does nothing, and blocks adding this one.
@@ -210,7 +224,8 @@ final class AccessGuide: NSPanel {
 /// Roost's icon, which drags as the app itself.
 private final class DraggableApp: NSView, NSDraggingSource {
     var onDrop: (NSPoint) -> Void = { _ in }
-    private(set) var isDragging = false
+    var onDragChange: (Bool) -> Void = { _ in }
+    private(set) var isDragging = false { didSet { onDragChange(isDragging) } }
     private let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
 
     init() {
