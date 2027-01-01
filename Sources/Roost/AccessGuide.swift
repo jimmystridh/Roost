@@ -1,17 +1,19 @@
 import AppKit
 import RoostCore
 
-/// Floats below the Full Disk Access list in System Settings, with Roost's icon ready to drag into it.
+/// Floats below the Files & Folders list in System Settings and says what to do there, until Roost can read the folder.
+/// The list can't be dropped on since macOS 27, but Roost is in it from its first attempt to read the folder.
 @MainActor
 final class AccessGuide: NSPanel {
-    private enum Step { case drag, reopen(isConfirmed: Bool) }
+    private enum Step { case allow, reopen }
 
     private static let settingsID = "com.apple.systempreferences"
     private static let settingsSidebarWidth: CGFloat = 225
     private static let syncAfterReopeningKey = "syncAfterReopening"
     private static var current: AccessGuide?
 
-    private let tile = DraggableApp()
+    private let folder: ProtectedFolder
+    private let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
     private let arrow = NSImageView(image: .symbol("arrow.up", size: 20, weight: .bold, color: .controlAccentColor))
     private let heading = NSTextField.label("", size: 15, weight: .semibold)
     private let detail = NSTextField.label("", size: 12, color: .secondaryLabelColor, lines: 2)
@@ -20,15 +22,14 @@ final class AccessGuide: NSPanel {
     private var permissionCheck: Task<Void, Never>?
     private var hasSeenSettings = false
 
-    static func present() {
+    static func present(for folder: ProtectedFolder) {
         current?.dismiss()
-        let guide = AccessGuide()
+        let guide = AccessGuide(for: folder)
         current = guide
         UserDefaults.standard.set(true, forKey: syncAfterReopeningKey)
         Task {
             await quitSettings()
-            await forgetPermissionOfEarlierBuild()
-            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!)
             guide.start()
         }
     }
@@ -39,7 +40,8 @@ final class AccessGuide: NSPanel {
         return UserDefaults.standard.bool(forKey: syncAfterReopeningKey)
     }
 
-    private init() {
+    private init(for folder: ProtectedFolder) {
+        self.folder = folder
         super.init(contentRect: NSRect(x: 0, y: 0, width: 500, height: 88), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
@@ -66,31 +68,28 @@ final class AccessGuide: NSPanel {
         let close = CallbackButton(symbol: "xmark", help: "Close guide") { [weak self] _ in self?.dismiss() }
         close.contentTintColor = .tertiaryLabelColor
         arrow.wantsLayer = true
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        NSLayoutConstraint.activate([icon.widthAnchor.constraint(equalToConstant: 60), icon.heightAnchor.constraint(equalToConstant: 60)])
         let row = NSStackView()
-        row.setViews([tile, arrow, text], in: .leading)
+        row.setViews([icon, arrow, text], in: .leading)
         row.setViews([reopenButton, close], in: .trailing)
         row.spacing = 12
         content.pin(row, insets: NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 16))
 
-        tile.onDragChange = { [weak self] in self?.ignoresMouseEvents = $0 }
-        tile.onDrop = { [weak self] point in
-            guard let self, let settings = settingsFrame(), settings.contains(point) else { return }
-            show(.reopen(isConfirmed: false))
-        }
-        show(.drag)
+        show(.allow)
     }
 
     private func show(_ step: Step) {
         switch step {
-        case .drag:
-            heading.stringValue = "Drag Roost into the list above"
-            detail.stringValue = "Roost only uses this access to find your X login."
-        case .reopen(let isConfirmed):
-            heading.stringValue = isConfirmed ? "Roost has access" : "Almost done"
-            detail.stringValue = isConfirmed ? "Reopen Roost to start syncing." : "Check that Roost is switched on, then reopen it to start syncing."
+        case .allow:
+            heading.stringValue = "Find Roost in the list above"
+            detail.stringValue = "Open its details and allow the \(folder.browser) folder."
+        case .reopen:
+            heading.stringValue = "Roost has access"
+            detail.stringValue = "Reopen Roost to start syncing."
         }
-        if case .drag = step { arrow.isHidden = false } else { arrow.isHidden = true }
-        reopenButton.isHidden = !arrow.isHidden
+        arrow.isHidden = step == .reopen
+        reopenButton.isHidden = step == .allow
     }
 
     private func start() {
@@ -101,8 +100,9 @@ final class AccessGuide: NSPanel {
         permissionCheck = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1.5))
-                if await Self.hasAccess() {
-                    self?.show(.reopen(isConfirmed: true))
+                guard let self else { return }
+                if await hasAccess() {
+                    show(.reopen)
                     return
                 }
             }
@@ -117,14 +117,14 @@ final class AccessGuide: NSPanel {
     }
 
     #if DEBUG
-    static func previewReopening() { current?.show(.reopen(isConfirmed: false)) }
+    static func previewReopening() { current?.show(.reopen) }
     #endif
 
     // MARK: Following System Settings
 
     private func follow() {
         guard let settings = settingsFrame(), !isOtherAppInFront else {
-            if isVisible, !tile.isDragging { orderOut(nil) }
+            if isVisible { orderOut(nil) }
             if hasSeenSettings, NSRunningApplication.runningApplications(withBundleIdentifier: Self.settingsID).isEmpty { dismiss() }
             return
         }
@@ -170,7 +170,7 @@ final class AccessGuide: NSPanel {
         return frames.max { $0.area < $1.area }.map { Docking.flipped($0, primaryScreenHeight: primary.frame.height) }
     }
 
-    /// The privacy list stops accepting drops for good if its file picker ever fails to open, so the guide starts with a fresh one.
+    /// System Settings can be left unresponsive by a file picker that never opened, so the guide starts with a fresh one.
     private static func quitSettings() async {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: settingsID)
         func waitForExit() async {
@@ -184,17 +184,8 @@ final class AccessGuide: NSPanel {
 
     // MARK: Permission
 
-    /// macOS ties the permission to one build. An entry left by another build looks switched on but does nothing, and blocks adding this one.
-    private static func forgetPermissionOfEarlierBuild() async {
-        guard let identifier = Bundle.main.bundleIdentifier, await !hasAccess() else { return }
-        _ = await run("/usr/bin/tccutil", "reset", "SystemPolicyAllFiles", identifier)
-    }
-
-    /// A running app keeps the answer it got at first, so a new process asks on its behalf.
-    private static func hasAccess() async -> Bool {
-        let protected = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/com.apple.TCC/TCC.db")
-        return await run("/usr/bin/head", "-c", "1", protected.path)
-    }
+    /// A running app can keep the answer it got at first, so a new process asks on its behalf.
+    private func hasAccess() async -> Bool { await Self.run("/usr/bin/head", "-c", "1", folder.loginFile.path) }
 
     private static func run(_ tool: String, _ arguments: String...) async -> Bool {
         await withCheckedContinuation { continuation in
@@ -218,60 +209,6 @@ final class AccessGuide: NSPanel {
                             String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
         guard (try? helper.run()) != nil else { return }
         NSApp.terminate(nil)
-    }
-}
-
-/// Roost's icon, which drags as the app itself.
-private final class DraggableApp: NSView, NSDraggingSource {
-    var onDrop: (NSPoint) -> Void = { _ in }
-    var onDragChange: (Bool) -> Void = { _ in }
-    private(set) var isDragging = false { didSet { onDragChange(isDragging) } }
-    private let icon = NSImageView(image: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath))
-
-    init() {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = 14
-        layer?.cornerCurve = .continuous
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        icon.unregisterDraggedTypes()
-        pin(icon, insets: NSEdgeInsets(top: 5, left: 5, bottom: 5, right: 5))
-        NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: 68), heightAnchor.constraint(equalToConstant: 68)])
-        toolTip = "Drag into the list above"
-        setAccessibilityElement(true)
-        setAccessibilityRole(.image)
-        setAccessibilityLabel("Roost app. Drag into the Full Disk Access list, or use the add button there.")
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func updateLayer() {
-        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = Theme.well.cgColor }
-    }
-
-    override var wantsUpdateLayer: Bool { true }
-    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
-    override func mouseDown(with event: NSEvent) {}
-
-    override func mouseDragged(with event: NSEvent) {
-        guard !isDragging else { return }
-        isDragging = true
-        let item = NSDraggingItem(pasteboardWriter: Bundle.main.bundleURL as NSURL)
-        item.setDraggingFrame(icon.frame, contents: icon.image)
-        beginDraggingSession(with: [item], event: event, source: self)
-        icon.animator().alphaValue = 0.25
-    }
-
-    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        context == .outsideApplication ? [.copy, .link, .generic] : []
-    }
-
-    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        isDragging = false
-        icon.animator().alphaValue = 1
-        if !operation.isEmpty { onDrop(screenPoint) }
     }
 }
 

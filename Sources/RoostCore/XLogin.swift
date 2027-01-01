@@ -33,6 +33,39 @@ struct BrowserCookie: Equatable {
     var site: String { host.hasPrefix(".") ? String(host.dropFirst()) : host }
 }
 
+/// A browser folder that macOS keeps Roost out of.
+public struct ProtectedFolder: Equatable, Sendable {
+    public let browser: String
+    public let url: URL
+    public let loginFile: URL
+
+    public init(browser: String, url: URL, loginFile: URL) {
+        self.browser = browser
+        self.url = url
+        self.loginFile = loginFile
+    }
+
+    /// The first one in the order logins are looked for, or nil when none is closed.
+    public static func firstClosed(chromeProfile: String?, library: URL = .libraryDirectory) -> ProtectedFolder? {
+        let safari = library.appending(path: "Containers/com.apple.Safari/Data/Library/Cookies")
+        let chrome = BrowserLogins.chromeFolder(in: library, profile: chromeProfile)
+        return [
+            ProtectedFolder(browser: "Chrome", url: chrome, loginFile: chrome.appending(path: "Cookies")),
+            ProtectedFolder(browser: "Chrome", url: chrome, loginFile: chrome.appending(path: "Network/Cookies")),
+            ProtectedFolder(browser: "Safari", url: safari, loginFile: safari.appending(path: "Cookies.binarycookies")),
+        ].first(where: \.isClosed)
+    }
+
+    public var isClosed: Bool {
+        let descriptor = open(loginFile.path, O_RDONLY)
+        guard descriptor < 0 else {
+            close(descriptor)
+            return false
+        }
+        return errno == EPERM || errno == EACCES
+    }
+}
+
 /// Finds the X login in whichever browser has one.
 struct BrowserLogins {
     var library = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library")
@@ -58,11 +91,15 @@ struct BrowserLogins {
     // MARK: Chrome
 
     private func chrome() throws -> [BrowserCookie] {
-        let profile = library.appending(path: "Application Support/Google/Chrome/\(chromeProfile ?? "Default")")
+        let profile = Self.chromeFolder(in: library, profile: chromeProfile)
         for file in [profile.appending(path: "Cookies"), profile.appending(path: "Network/Cookies")] {
             if let stored = try Self.withCopy(of: file, Self.storedCookies) { return try decrypted(stored) }
         }
         return []
+    }
+
+    static func chromeFolder(in library: URL, profile: String?) -> URL {
+        library.appending(path: "Application Support/Google/Chrome/\(profile ?? "Default")")
     }
 
     private typealias StoredCookie = (cookie: BrowserCookie, encrypted: Data, hasHostHash: Bool)

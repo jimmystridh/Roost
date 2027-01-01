@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import RoostCore
 
 /// Drives the app with synthetic input and saves screenshots, for checking the UI without touching the real keyboard.
 /// ROOST_TOUR is a space-separated list: `front wait:2 key:j text:abc shot:/path.png sync settings:/path.png guide:/path.png dropped:/path.png quit`.
@@ -20,7 +21,7 @@ enum UITour {
                 case "shot": shoot(controller.window, to: value)
                 case "guide":
                     if let sheet = controller.window?.attachedSheet { controller.window?.endSheet(sheet) }
-                    AccessGuide.present()
+                    AccessGuide.present(for: ProtectedFolder(browser: "Chrome", url: URL(filePath: "/"), loginFile: URL(filePath: "/missing")))
                     try? await Task.sleep(for: .seconds(4))
                     let guide = NSApp.windows.first { $0 is AccessGuide && $0.isVisible }
                     log("guide visible: \(guide?.isVisible ?? false), frame: \(guide?.frame ?? .zero)")
@@ -43,6 +44,8 @@ enum UITour {
                     controller.workspace.startSync()
                     while controller.workspace.sync.isRunning { try? await Task.sleep(for: .seconds(0.3)) }
                     log("sync finished: \(controller.workspace.library.bookmarks.count) bookmarks, problem: \(controller.workspace.sync.problem ?? "none")")
+                    try? await Task.sleep(for: .seconds(8))
+                    log("sheet: \(controller.window?.attachedSheet.map { "\(type(of: $0))" } ?? "none")")
                 case "log":
                     let workspace = controller.workspace
                     log("\(workspace.title(of: workspace.scope)): \(workspace.results.count) shown, \(workspace.selection.count) selected, inbox \(workspace.library.count(in: .inbox)), read \(workspace.library.count(in: .reading)), share \(workspace.library.count(in: .sharing)), done \(workspace.library.count(in: .finished))")

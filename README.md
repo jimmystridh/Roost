@@ -51,21 +51,22 @@ open /Applications/Roost.app
 ```
 
 1. Sign in to [x.com](https://x.com) in Chrome, Firefox or Safari. Roost uses that login.
-2. Press `⌘R`. macOS protects browser data, so Roost needs **Full Disk Access** to read your X login. Choose **Show Me How**, drag the Roost icon into the list in System Settings, and reopen Roost.
+2. Press `⌘R`. macOS protects browser data, so Roost asks for the folder that holds your X login. It's already selected: choose **Allow**.
 3. Syncing starts by itself. The first import fetches your whole history and continues where it stopped if it's interrupted. After that, Roost checks for new bookmarks when you open it or switch back to it, at most every half hour.
 
 **Before you do:**
 
-- Full Disk Access is a broad permission. Roost uses it only to find your X login, but the code is here if you want to check.
+- The folder you allow is your browser profile, which holds more than your X login. Roost only reads the cookies in it, and the code is here if you want to check.
 - Roost isn't made by or connected to X. It fetches bookmarks the way the website does, and not through X's official API. X can change that at any time and may not approve of it.
-- The app is signed locally, so macOS needs the permission again after you rebuild it.
+- The app is signed locally, so macOS may ask for the permission again after you rebuild it.
 
 <details>
 <summary><b>If syncing doesn't work</b></summary>
 
 | Roost says | What to do |
 | --- | --- |
-| macOS is keeping Roost from reading your login | Press `⌘R` and choose **Show Me How**. Roost removes any outdated entry for itself, so you only need to drag it in again. |
+| macOS is keeping Roost from reading your login | Press `⌘R` and choose **Allow**. If that isn't enough, Roost opens **Files & Folders** in System Settings and shows you what to do there. |
+| macOS can't open file dialogs | A network or cloud drive has probably stopped answering. Reconnect it or restart your Mac, then sync again. |
 | macOS didn't answer | Answer any open permission prompt. If there isn't one, restart your Mac. |
 | No X login found | Sign in to x.com in your browser. If you use another Chrome profile, enter its folder name in Settings, such as `Profile 1`. |
 | X is rate-limiting requests | Wait about 15 minutes and sync again. |

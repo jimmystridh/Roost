@@ -51,7 +51,7 @@ final class Workspace {
     private var seed: UInt64 = 0
     private var syncTask: Task<Void, Never>?
     private lazy var source = XSource(dataDirectory: dataDirectory) {
-        UserDefaults.standard.string(forKey: Preferences.profileKey).flatMap { $0.isEmpty ? nil : $0 }
+        Preferences.chromeProfile
     }
 
     init(library: Library, dataDirectory: URL) {

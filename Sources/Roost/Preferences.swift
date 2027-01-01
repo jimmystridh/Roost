@@ -3,6 +3,10 @@ import AppKit
 final class Preferences: NSWindowController {
     nonisolated static let profileKey = "chromeProfile"
 
+    nonisolated static var chromeProfile: String? {
+        UserDefaults.standard.string(forKey: profileKey).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     private let profileField = NSTextField()
 
     init() {

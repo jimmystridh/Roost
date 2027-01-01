@@ -178,17 +178,38 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         alert.beginSheetModal(for: window)
     }
 
+    /// Choosing a folder in an open panel is how macOS lets someone give an app that folder and nothing else.
     private func askForAccess(_ reason: String) {
-        guard let window, window.attachedSheet == nil else { return }
-        let alert = NSAlert()
-        alert.messageText = "Roost needs access to sync"
-        alert.informativeText = reason + " Your library works without it."
-        alert.addButton(withTitle: "Show Me How")
-        alert.addButton(withTitle: "Not Now")
-        alert.beginSheetModal(for: window) { response in
-            guard response == .alertFirstButtonReturn else { return }
-            AccessGuide.present()
+        Task {
+            let profile = Preferences.chromeProfile
+            let closed = await Task.detached { ProtectedFolder.firstClosed(chromeProfile: profile) }.value
+            guard let closed else { return }
+            let canShowDialog = await FileDialogs.areResponding()
+            guard let window, window.attachedSheet == nil else { return }
+            guard canShowDialog else { return await explainStuckDialogs(for: closed, in: window) }
+            let panel = NSOpenPanel()
+            panel.directoryURL = closed.url
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.showsHiddenFiles = true
+            panel.prompt = "Allow"
+            panel.message = "Click Allow to let Roost read your X login from this \(closed.browser) folder."
+            guard await panel.beginSheetModal(for: window) == .OK else { return }
+            if await Task.detached(operation: { closed.isClosed }).value {
+                AccessGuide.present(for: closed)
+            } else {
+                workspace.startSync()
+            }
         }
+    }
+
+    private func explainStuckDialogs(for folder: ProtectedFolder, in window: NSWindow) async {
+        let alert = NSAlert()
+        alert.messageText = "macOS can’t open file dialogs right now"
+        alert.informativeText = "Roost needs one to ask for your \(folder.browser) folder. A network or cloud drive that stopped answering can cause this. Reconnect it or restart your Mac, then sync again."
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Try System Settings")
+        if await alert.beginSheetModal(for: window) == .alertSecondButtonReturn { AccessGuide.present(for: folder) }
     }
 
     // MARK: Triage

@@ -163,6 +163,11 @@ struct LoginTests {
         try Data("locked".utf8).write(to: file)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
         #expect(throws: SyncProblem.accessDenied) { try find() }
+        let closed = try #require(ProtectedFolder.firstClosed(chromeProfile: nil, library: library))
+        #expect(closed.loginFile == file)
+        #expect(closed.url.path == file.deletingLastPathComponent().path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(ProtectedFolder.firstClosed(chromeProfile: nil, library: library) == nil)
     }
 
     @Test func saysWhenNoBrowserIsSignedIn() {

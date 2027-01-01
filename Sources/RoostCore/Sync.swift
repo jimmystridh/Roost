@@ -7,7 +7,7 @@ public enum SyncProblem: LocalizedError, Equatable {
         switch self {
         case .noLogin: "No X login found in Chrome, Firefox or Safari. Sign in to x.com in one of them, then sync again."
         case .keychainDenied: "Chrome’s X login is locked with a key in your keychain. Sync again, and choose Always Allow when macOS asks about “Chrome Safe Storage”."
-        case .accessDenied: "macOS is keeping Roost from reading your browser’s X login. Give Roost Full Disk Access to sync."
+        case .accessDenied: "macOS is keeping Roost from reading your browser’s X login. Sync again to allow it."
         case .loginStalled: "macOS didn’t answer when Roost asked to read your browser’s X login. Answer any permission prompt that’s open, or restart your Mac, then sync again."
         case .fetchStalled: "X stopped responding. Check your connection, then sync again."
         case .signedOut: "X didn’t accept the login. Open x.com in your browser, sign in, then sync again."
